@@ -21,28 +21,19 @@ public final class LabwareItemFluidHandler implements IFluidHandlerItem {
     }
 
     private LabwareFluidContents getContent() {
-        return container.getOrDefault(ModDataComponents.LABWARE_CONTENTS.get(), LabwareFluidContents.EMPTY);
+        LabwareFluidContents contents = container.getOrDefault(ModDataComponents.LABWARE_CONTENTS.get(), LabwareFluidContents.EMPTY);
+        return LabwareFluidContents.clamp(contents, capacityMb);
     }
 
     private void apply(FluidStack fluid, int actualMb, int targetMb) {
         actualMb = Mth.clamp(actualMb, 0, capacityMb);
         targetMb = Mth.clamp(targetMb, 0, capacityMb);
-        if (fluid.isEmpty() || actualMb <= 0) {
-            fluid = FluidStack.EMPTY;
-            actualMb = 0;
-        } else {
-            fluid = fluid.copyWithAmount(actualMb);
-        }
         container.set(ModDataComponents.LABWARE_CONTENTS.get(), new LabwareFluidContents(fluid, actualMb, targetMb));
     }
 
-    /**
-     * {@code true} when {@link #fill} could accept fluid (room below the effective fill target and a valid stack).
-     */
     public boolean canBeEmptied() {
         LabwareFluidContents c = getContent();
-        int effectiveTarget = c.targetMb();
-        return c.actualMb() > effectiveTarget;
+        return c.actualMb() > c.targetMb();
     }
 
     @Override
@@ -72,14 +63,14 @@ public final class LabwareItemFluidHandler implements IFluidHandlerItem {
 
     @Override
     public int fill(FluidStack resource, IFluidHandler.FluidAction action) {
-        if (resource.isEmpty() || !isFluidValid(0, resource)) {
+        if (container.getCount() != 1 || resource.isEmpty() || !isFluidValid(0, resource)) {
             return 0;
         }
 
         LabwareFluidContents c = getContent();
         FluidStack currentFluid = c.fluidForHandler();
 
-        if (!currentFluid.isEmpty() && !FluidStack.isSameFluid(currentFluid, resource)) {
+        if (!currentFluid.isEmpty() && !FluidStack.isSameFluidSameComponents(currentFluid, resource)) {
             return 0;
         }
 
@@ -93,11 +84,7 @@ public final class LabwareItemFluidHandler implements IFluidHandlerItem {
         int amountToFill = Math.min(resource.getAmount(), availableSpace);
 
         if (action.execute()) {
-            int newActualMb = c.actualMb() + amountToFill;
-
-            int newTargetMb = c.targetMb() > 0 ? c.targetMb() : effectiveTarget;
-
-            apply(resource, newActualMb, newTargetMb);
+            apply(resource, c.actualMb() + amountToFill, effectiveTarget);
         }
 
         return amountToFill;
@@ -111,7 +98,7 @@ public final class LabwareItemFluidHandler implements IFluidHandlerItem {
 
         FluidStack currentFluid = getContent().fluidForHandler();
 
-        if (currentFluid.isEmpty() || !FluidStack.isSameFluid(currentFluid, resource)) {
+        if (currentFluid.isEmpty() || !FluidStack.isSameFluidSameComponents(currentFluid, resource)) {
             return FluidStack.EMPTY;
         }
 
@@ -138,16 +125,12 @@ public final class LabwareItemFluidHandler implements IFluidHandlerItem {
             return FluidStack.EMPTY;
         }
 
-        // 3. Calculate how much we can actually drain (limited by maxDrain or what's left in the beaker)
         int drainAmount = Math.min(maxDrain, availableSpace);
 
-        // Output stack representing what was successfully drained
         FluidStack out = currentFluid.copyWithAmount(drainAmount);
 
-        // 4. If we are executing (not just simulating), apply the new state
         if (action.execute()) {
             int remainingMb = c.actualMb() - drainAmount;
-            // Target remains the same, we just reduce the actual fluid level
             apply(currentFluid, remainingMb, c.targetMb());
         }
 

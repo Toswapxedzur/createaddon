@@ -52,7 +52,7 @@ public class CompressingBehaviour extends BeltProcessingBehaviour {
     public interface CompressingBehaviourSpecifics {
         boolean tryProcessOnBelt(TransportedItemStack input, List<ItemStack> outputList, boolean simulate);
 
-        public boolean tryProcessInWorld(ItemEntity itemEntity, boolean simulate);
+        boolean tryProcessInWorld(ItemEntity itemEntity, boolean simulate);
 
         int getProcessingTime(ItemStack input);
 
@@ -112,13 +112,17 @@ public class CompressingBehaviour extends BeltProcessingBehaviour {
     private static ProcessingResult whenItemHeld(TransportedItemStack transported, TransportedItemStackHandlerBehaviour handler,
                                                  CompressingBehaviour behaviour) {
         if (behaviour.running && behaviour.mode == Mode.BELT) {
-            if(!behaviour.blockEntity.isVirtual() && !behaviour.blockEntity.getLevel().isClientSide())
+            if (!behaviour.blockEntity.isVirtual() && !behaviour.blockEntity.getLevel().isClientSide())
                 behaviour.suspendTicks = 0;
 
             if (behaviour.phase == Phase.COMPRESS && behaviour.runningTicks >= behaviour.currentRecipeDuration) {
 
                 ArrayList<ItemStack> results = new ArrayList<>();
-                behaviour.specifics.tryProcessOnBelt(transported, results, false);
+                // A reload can remove the recipe while the press is moving.
+                if (!behaviour.specifics.tryProcessOnBelt(transported, results, false)) {
+                    behaviour.setPhase(Phase.CONTRACT);
+                    return ProcessingResult.PASS;
+                }
 
                 boolean bulk = behaviour.specifics.canProcessInBulk() || transported.stack.getCount() == 1;
                 transported.clearFanProcessingData();
@@ -165,6 +169,10 @@ public class CompressingBehaviour extends BeltProcessingBehaviour {
     }
 
     public void setPhase(Phase newPhase) {
+        if (newPhase == Phase.CONTRACT || newPhase == Phase.IDLE) {
+            targetEntity = null;
+            targetUUID = null;
+        }
         this.phase = newPhase;
         this.runningTicks = 0;
         this.suspendTicks = 0;
@@ -180,16 +188,13 @@ public class CompressingBehaviour extends BeltProcessingBehaviour {
         BlockPos worldPosition = getPos();
         if (level == null) return;
 
-        //deserialization of entity
-        if (!level.isClientSide && mode == Mode.WORLD && targetEntity == null && targetUUID != null) {
-            if (level instanceof ServerLevel serverLevel) {
-                Entity entity = serverLevel.getEntity(targetUUID);
-                if (entity instanceof ItemEntity item) {
-                    targetEntity = item;
-                } else {
-                    setPhase(Phase.CONTRACT);
-                    targetUUID = null;
-                }
+        if (level instanceof ServerLevel serverLevel && targetUUID != null) {
+            Entity entity = serverLevel.getEntity(targetUUID);
+            targetUUID = null;
+            if (entity instanceof ItemEntity item) {
+                targetEntity = item;
+            } else {
+                setPhase(Phase.CONTRACT);
             }
         }
 
@@ -232,7 +237,8 @@ public class CompressingBehaviour extends BeltProcessingBehaviour {
                         if (suspendTicks > 20) setPhase(Phase.CONTRACT);
                     }
                     else if (mode == Mode.WORLD) {
-                        if (targetEntity == null || !targetEntity.isAlive() || !targetEntity.onGround()) {
+                        if (targetEntity == null || !targetEntity.isAlive() || !targetEntity.onGround()
+                                || targetEntity.level() != level || !pressArea().intersects(targetEntity.getBoundingBox())) {
                             setPhase(Phase.CONTRACT);
                         }
                         else if (runningTicks >= currentRecipeDuration) {
@@ -249,17 +255,16 @@ public class CompressingBehaviour extends BeltProcessingBehaviour {
                     setPhase(Phase.IDLE);
                     specifics.onPressingCompleted();
                 }
-                if (runningTicks >= BREAKTIME / 2) {
-                    targetEntity = null;
-                }
                 break;
         }
     }
 
-    private void scanForWorldItems(Level level) {
-        BlockPos pos = getPos().below(1);
+    private AABB pressArea() {
+        return new AABB(getPos().below()).deflate(0.025);
+    }
 
-        List<ItemEntity> items = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).deflate(0.025));
+    private void scanForWorldItems(Level level) {
+        List<ItemEntity> items = level.getEntitiesOfClass(ItemEntity.class, pressArea());
 
         for (ItemEntity item : items) {
             if (!item.isAlive() || !item.onGround()) continue;
@@ -268,9 +273,8 @@ public class CompressingBehaviour extends BeltProcessingBehaviour {
                 int duration = specifics.getProcessingTime(item.getItem());
                 if (duration > 0) {
                     this.targetEntity = item;
-                    this.particleItems.clear();
-                    this.particleItems.add(item.getItem().copy());
                     start(Mode.WORLD, duration);
+                    particleItems.add(item.getItem().copy());
                     return;
                 }
             }
@@ -351,8 +355,8 @@ public class CompressingBehaviour extends BeltProcessingBehaviour {
                     c -> particleItems.add(ItemStack.parseOptional(registries, c)));
         }
 
-        if (nbt.hasUUID("TargetUUID")) {
-            targetUUID = nbt.getUUID("TargetUUID");
-        }
+        targetEntity = null;
+        boolean needsTarget = running && mode == Mode.WORLD && (phase == Phase.EXTEND || phase == Phase.COMPRESS);
+        targetUUID = needsTarget && nbt.hasUUID("TargetUUID") ? nbt.getUUID("TargetUUID") : null;
     }
 }

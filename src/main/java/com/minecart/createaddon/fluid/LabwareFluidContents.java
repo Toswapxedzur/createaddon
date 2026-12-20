@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.Mth;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 /**
@@ -25,8 +26,7 @@ public record LabwareFluidContents(FluidStack fluid, int actualMb, int targetMb)
 
     private static LabwareFluidContents fromCodecFields(FluidStack fluid, int actualMbRaw, int targetMb) {
         int actualMb = actualMbRaw >= 0 ? actualMbRaw : (fluid.isEmpty() ? 0 : fluid.getAmount());
-        FluidStack f = (fluid.isEmpty() || actualMb <= 0) ? FluidStack.EMPTY : fluid.copyWithAmount(actualMb);
-        return new LabwareFluidContents(f, actualMb, targetMb);
+        return new LabwareFluidContents(fluid, actualMb, targetMb);
     }
 
     /**
@@ -48,5 +48,12 @@ public record LabwareFluidContents(FluidStack fluid, int actualMb, int targetMb)
 
     public FluidStack fluidForHandler() {
         return fluid.isEmpty() ? FluidStack.EMPTY : fluid.copyWithAmount(actualMb);
+    }
+
+    public static LabwareFluidContents clamp(LabwareFluidContents c, int capacity) {
+        int actual = Mth.clamp(c.actualMb(), 0, capacity);
+        int target = Mth.clamp(c.targetMb(), 0, capacity);
+        if (actual == c.actualMb() && target == c.targetMb()) return c;
+        return new LabwareFluidContents(c.fluid(), actual, target);
     }
 }

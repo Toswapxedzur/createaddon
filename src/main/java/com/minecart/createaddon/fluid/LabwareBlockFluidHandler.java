@@ -25,11 +25,8 @@ public final class LabwareBlockFluidHandler implements IFluidHandler {
     private LabwareFluidContents contentView() {
         FluidStack f = tank().getFluid();
         int a = tank().getFluidAmount();
-        int t = blockEntity.getLabwareTargetMb();
-        if (f.isEmpty() || a <= 0) {
-            return new LabwareFluidContents(FluidStack.EMPTY, 0, t);
-        }
-        return new LabwareFluidContents(f.copyWithAmount(a), a, t);
+        int t = Mth.clamp(blockEntity.getLabwareTargetMb(), 0, blockEntity.getLabwareCapacityMb());
+        return new LabwareFluidContents(f, a, t);
     }
 
     private int fillTargetFor(LabwareFluidContents c) {
@@ -83,7 +80,7 @@ public final class LabwareBlockFluidHandler implements IFluidHandler {
         LabwareFluidContents c = contentView();
         FluidStack currentFluid = c.fluidForHandler();
 
-        if (!currentFluid.isEmpty() && !FluidStack.isSameFluid(currentFluid, resource)) {
+        if (!currentFluid.isEmpty() && !FluidStack.isSameFluidSameComponents(currentFluid, resource)) {
             return 0;
         }
 
@@ -113,7 +110,7 @@ public final class LabwareBlockFluidHandler implements IFluidHandler {
 
         FluidStack currentFluid = contentView().fluidForHandler();
 
-        if (currentFluid.isEmpty() || !FluidStack.isSameFluid(currentFluid, resource)) {
+        if (currentFluid.isEmpty() || !FluidStack.isSameFluidSameComponents(currentFluid, resource)) {
             return FluidStack.EMPTY;
         }
 

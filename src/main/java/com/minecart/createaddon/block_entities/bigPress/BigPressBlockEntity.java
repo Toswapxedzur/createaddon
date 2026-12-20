@@ -23,7 +23,6 @@ import java.util.Optional;
 
 public class BigPressBlockEntity extends KineticBlockEntity implements CompressingBehaviour.CompressingBehaviourSpecifics {
     protected CompressingBehaviour compressingBehaviour;
-    public int processingTicks;
 
     public BigPressBlockEntity(BlockEntityType<?> typeIn, BlockPos pos, BlockState state) {
         super(typeIn, pos, state);
@@ -76,8 +75,6 @@ public class BigPressBlockEntity extends KineticBlockEntity implements Compressi
         if (simulate)
             return true;
 
-        compressingBehaviour.particleItems.add(item);
-
         if (canProcessInBulk() || item.getCount() == 1) {
             RecipeApplier.applyRecipeOn(itemEntity, recipe.get().value(), true);
         } else {
@@ -94,8 +91,7 @@ public class BigPressBlockEntity extends KineticBlockEntity implements Compressi
                 getLevel().addFreshEntity(created);
             }
 
-            item.shrink(1);
-            itemEntity.setItem(item);
+            itemEntity.setItem(item.copyWithCount(item.getCount() - 1));
         }
         return true;
     }
