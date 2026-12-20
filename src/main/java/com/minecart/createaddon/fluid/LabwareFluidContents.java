@@ -57,6 +57,7 @@ public record LabwareFluidContents(FluidStack fluid, int actualMb, int targetMb)
     public static LabwareFluidContents clamp(LabwareFluidContents c, int capacity) {
         int actual = Mth.clamp(c.actualMb(), 0, capacity);
         int target = Mth.clamp(c.targetMb(), 0, capacity);
+        if (actual == c.actualMb() && target == c.targetMb()) return c;
         return new LabwareFluidContents(c.fluid(), actual, target);
     }
 }

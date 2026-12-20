@@ -152,11 +152,10 @@ public class MechanicalSieveBlock extends HorizontalKineticBlock implements IBE<
         ItemStack remainder = be.tryInsertInput(toInsert, false);
         if (!remainder.isEmpty()) return;
 
-        stack.shrink(1);
-        if (stack.isEmpty())
+        if (stack.getCount() == 1)
             item.discard();
         else
-            item.setItem(stack);
+            item.setItem(stack.copyWithCount(stack.getCount() - 1));
     }
 
     @Override

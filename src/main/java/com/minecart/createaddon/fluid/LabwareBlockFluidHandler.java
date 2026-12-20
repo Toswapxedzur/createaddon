@@ -21,13 +21,8 @@ public final class LabwareBlockFluidHandler implements IFluidHandler {
     private LabwareFluidContents contentView() {
         FluidStack f = tank().getFluid();
         int a = tank().getFluidAmount();
-        int t = blockEntity.getLabwareTargetMb();
-        if (f.isEmpty() || a <= 0) {
-            return new LabwareFluidContents(FluidStack.EMPTY, 0, t);
-        }
-        FluidStack copy = f.copy();
-        copy.setAmount(a);
-        return new LabwareFluidContents(copy, a, t);
+        int t = Mth.clamp(blockEntity.getLabwareTargetMb(), 0, blockEntity.getLabwareCapacityMb());
+        return new LabwareFluidContents(f, a, t);
     }
 
     private int fillTargetFor(LabwareFluidContents c) {

@@ -38,7 +38,6 @@ public class MechanicalSieveBlockEntity extends KineticBlockEntity implements Cl
     private final LazyOptional<IItemHandler> capability;
 
     public int timer;
-    private SieveRecipe lastRecipe;
 
     public MechanicalSieveBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -82,7 +81,7 @@ public class MechanicalSieveBlockEntity extends KineticBlockEntity implements Cl
             return;
 
         for (int i = 0; i < outputInv.getSlots(); i++)
-            if (outputInv.getStackInSlot(i).getCount() == outputInv.getSlotLimit(i))
+            if (outputInv.getStackInSlot(i).getCount() >= outputInv.getSlotLimit(i))
                 return;
 
         if (timer > 0) {
@@ -97,42 +96,46 @@ public class MechanicalSieveBlockEntity extends KineticBlockEntity implements Cl
             return;
         }
 
-        if (inputInv.getStackInSlot(0).isEmpty())
+        if (level.isClientSide || inputInv.getStackInSlot(0).isEmpty())
             return;
 
-        RecipeWrapper inv = new RecipeWrapper(inputInv);
-        if (lastRecipe == null || !lastRecipe.matches(inv, level)) {
-            Optional<SieveRecipe> recipe = ModRecipes.SIEVING.find(inv, level);
-            if (recipe.isEmpty()) {
-                timer = 100;
-                sendData();
-            } else {
-                lastRecipe = recipe.get();
-                timer = Math.max(1, lastRecipe.getProcessingDuration());
-                sendData();
-            }
-            return;
-        }
-
-        timer = Math.max(1, lastRecipe.getProcessingDuration());
+        timer = findRecipe().map(recipe -> Math.max(1, recipe.getProcessingDuration())).orElse(100);
         sendData();
     }
 
-    private void process() {
-        RecipeWrapper inv = new RecipeWrapper(inputInv);
-        if (lastRecipe == null || !lastRecipe.matches(inv, level)) {
-            Optional<SieveRecipe> recipe = ModRecipes.SIEVING.find(inv, level);
-            if (recipe.isEmpty())
-                return;
-            lastRecipe = recipe.get();
+    private Optional<SieveRecipe> findRecipe() {
+        return ModRecipes.SIEVING.find(new RecipeWrapper(inputInv), level);
+    }
+
+    // Reserve all possible results together before rolling. Simulating each separately
+    // would let multiple products claim the same empty slot.
+    private boolean canFitResults(SieveRecipe recipe, ItemStack remainder) {
+        ItemStackHandler preview = new ItemStackHandler(outputInv.getSlots());
+        for (int i = 0; i < outputInv.getSlots(); i++)
+            preview.setStackInSlot(i, outputInv.getStackInSlot(i).copy());
+
+        for (var result : recipe.getRollableResults()) {
+            if (!ItemHandlerHelper.insertItemStacked(preview, result.getStack().copy(), false).isEmpty())
+                return false;
         }
+        return remainder.isEmpty() || ItemHandlerHelper.insertItemStacked(preview, remainder.copy(), false).isEmpty();
+    }
+
+    private void process() {
+        // Recheck against the current recipe manager after a data pack reload.
+        Optional<SieveRecipe> recipe = findRecipe();
+        if (recipe.isEmpty())
+            return;
 
         ItemStack input = inputInv.getStackInSlot(0);
         ItemStack remainder = input.getCraftingRemainingItem();
+        if (!canFitResults(recipe.get(), remainder))
+            return;
+
         input.shrink(1);
         inputInv.setStackInSlot(0, input);
 
-        lastRecipe.rollResults()
+        recipe.get().rollResults()
                 .forEach(stack -> ItemHandlerHelper.insertItemStacked(outputInv, stack, false));
         if (!remainder.isEmpty())
             ItemHandlerHelper.insertItemStacked(outputInv, remainder, false);
@@ -251,6 +254,11 @@ public class MechanicalSieveBlockEntity extends KineticBlockEntity implements Cl
         for (int i = 0; i < outputInv.getSlots(); i++) {
             ItemStack stack = outputInv.extractItem(i, Integer.MAX_VALUE, false);
             if (!stack.isEmpty()) drained.add(stack);
+        }
+        // A removed recipe or an invalid hopper input must not jam the sieve.
+        if (!inputInv.getStackInSlot(0).isEmpty() && findRecipe().isEmpty()) {
+            timer = 0;
+            drained.add(inputInv.extractItem(0, Integer.MAX_VALUE, false));
         }
         if (!drained.isEmpty()) {
             sendData();

@@ -18,6 +18,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.client.extensions.common.IClientItemExtensions;
 import net.minecraftforge.common.SoundActions;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
@@ -144,16 +145,14 @@ public class LabwareBlockItem extends BlockItem {
 
     @Nullable
     private static BlockPos resolveInfiniteSourceFluidPos(Level level, BlockPos clickedPos, Direction clickedFace) {
-        FluidState inClicked = level.getFluidState(clickedPos);
+        if (isRenewableWater(level, clickedPos)) return clickedPos;
         BlockPos neighbor = clickedPos.relative(clickedFace);
-        FluidState inNeighbor = level.getFluidState(neighbor);
-        if (inClicked.isSource() && inNeighbor.isSource()) {
-            return clickedPos;
-        }
-        if (inNeighbor.isSource()) {
-            return neighbor;
-        }
-        return null;
+        return isRenewableWater(level, neighbor) ? neighbor : null;
+    }
+
+    private static boolean isRenewableWater(Level level, BlockPos pos) {
+        FluidState fluid = level.getFluidState(pos);
+        return fluid.is(Fluids.WATER) && fluid.isSource() && fluid.canConvertToSource(level, pos);
     }
 
     private static void playFillSound(Level level, BlockPos warePos, FluidState fluidState, @Nullable Player player) {

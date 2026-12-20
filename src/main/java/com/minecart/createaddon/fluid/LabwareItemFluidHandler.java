@@ -26,20 +26,12 @@ public final class LabwareItemFluidHandler implements IFluidHandlerItem {
     private LabwareFluidContents getContent() {
         CompoundTag tag = container.getTag();
         if (tag == null || !tag.contains(CONTENTS_KEY)) return LabwareFluidContents.EMPTY;
-        return LabwareFluidContents.read(tag.getCompound(CONTENTS_KEY));
+        return LabwareFluidContents.clamp(LabwareFluidContents.read(tag.getCompound(CONTENTS_KEY)), capacityMb);
     }
 
     private void apply(FluidStack fluid, int actualMb, int targetMb) {
         actualMb = Mth.clamp(actualMb, 0, capacityMb);
         targetMb = Mth.clamp(targetMb, 0, capacityMb);
-        if (fluid.isEmpty() || actualMb <= 0) {
-            fluid = FluidStack.EMPTY;
-            actualMb = 0;
-        } else {
-            FluidStack copy = fluid.copy();
-            copy.setAmount(actualMb);
-            fluid = copy;
-        }
         LabwareFluidContents contents = new LabwareFluidContents(fluid, actualMb, targetMb);
         container.getOrCreateTag().put(CONTENTS_KEY, contents.write());
     }
@@ -76,7 +68,7 @@ public final class LabwareItemFluidHandler implements IFluidHandlerItem {
 
     @Override
     public int fill(FluidStack resource, IFluidHandler.FluidAction action) {
-        if (resource.isEmpty() || !isFluidValid(0, resource)) {
+        if (container.getCount() != 1 || resource.isEmpty() || !isFluidValid(0, resource)) {
             return 0;
         }
 
@@ -90,16 +82,14 @@ public final class LabwareItemFluidHandler implements IFluidHandlerItem {
         int effectiveTarget = c.targetMb();
         int availableSpace = effectiveTarget - c.actualMb();
 
-        if (availableSpace < 0) {
+        if (availableSpace <= 0) {
             return 0;
         }
 
         int amountToFill = Math.min(resource.getAmount(), availableSpace);
 
         if (action.execute()) {
-            int newActualMb = c.actualMb() + amountToFill;
-            int newTargetMb = c.targetMb() > 0 ? c.targetMb() : effectiveTarget;
-            apply(resource, newActualMb, newTargetMb);
+            apply(resource, c.actualMb() + amountToFill, effectiveTarget);
         }
 
         return amountToFill;
