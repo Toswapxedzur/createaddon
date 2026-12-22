@@ -1,9 +1,7 @@
 package com.minecart.createaddon.item;
 
 import com.minecart.createaddon.ModDataComponents;
-import com.minecart.createaddon.client.renderer.LabwareWithoutLevelRenderer;
 import com.minecart.createaddon.fluid.LabwareFluidContents;
-import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvent;
@@ -24,7 +22,6 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.common.SoundActions;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
@@ -32,8 +29,6 @@ import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Consumer;
 
 /**
  * Labware uses a directed exchange with block fluid handlers: compares the block's total fluid amount to this stack's
@@ -44,11 +39,6 @@ import java.util.function.Consumer;
 public class LabwareBlockItem extends BlockItem {
     public LabwareBlockItem(Block block, Properties properties) {
         super(block, properties);
-    }
-
-    @Override
-    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(SimpleCustomRenderer.create(this, new LabwareWithoutLevelRenderer()));
     }
 
     @Override
